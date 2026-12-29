@@ -8,7 +8,10 @@ export default {
     './app.vue',
   ],
   theme: {
-    extend: {},
+    extend: {
+      colors: { sun: '#ffd43b', ink: '#10194f' },
+      fontFamily: { sans: ['Gabarito Variable', 'system-ui', 'sans-serif'] },
+    },
   },
   plugins: [],
 }

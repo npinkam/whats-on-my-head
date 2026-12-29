@@ -1,8 +1,8 @@
 # SkyRadar: What's on My Head?
 
-Real-time satellite visualizer for the **full active satellite catalog** (15,000+ objects). Tracks overhead objects using TLE data from [CelesTrak](https://celestrak.org), propagated via [Skyfield](https://github.com/skyfielders/python-skyfield), and streamed to a browser-based Leaflet map over WebSockets.
+A globe that shows more than 15,000 active satellites, with the ones over your head as its hair. Pick a place, comb the hair by what the satellites do, speed up time, or stand on the ground and look up.
 
-**Data pipeline:** CelesTrak → Redis distributed lock → Background sync worker → PostgreSQL (upsert) + Redis cache → WebSocket stream (3s interval) → Client browser.
+Orbit data comes from [CelesTrak](https://celestrak.org). The browser calculates every position with [satellite.js](https://github.com/shashwatak/satellite-js) and draws them with [three.js](https://threejs.org).
 
 ## Tech Stack
 
@@ -11,7 +11,7 @@ Real-time satellite visualizer for the **full active satellite catalog** (15,000
 | Backend | Python 3.12+, FastAPI, Skyfield, SQLAlchemy 2.0, asyncpg |
 | State | Redis (distributed lock + TLE cache + rate limiter) |
 | Database | PostgreSQL 16 |
-| Frontend | Nuxt 3, Vue 3.5+, Leaflet.js, Tailwind CSS |
+| Frontend | Nuxt 3, Vue 3.5+, three.js, satellite.js, Tailwind CSS |
 | Tooling | uv, Ruff, ty, pnpm, ESLint, Vitest |
 
 ## AI Stack
@@ -27,75 +27,24 @@ This project was built with AI-assisted development tools:
 
 ## Architecture
 
-```
-CelesTrak (every 12h)
+```text
+CelesTrak (every 12 hours)
     │
     ▼
-Redis Distributed Lock (prevents thundering herd)
+FastAPI sync task, guarded by a Redis lock
     │
     ▼
-FastAPI TLE Sync Worker
-    ├──► SatelliteRepository.bulk_upsert() → PostgreSQL
-    ├──► RedisCache.cache_tle_data()       → Redis
-    └──► SatelliteTracker.update_satellites() → Skyfield cache
-
-Client Browser ◄── WebSocket (3s interval) ──► BroadcasterService
-                                         ├── For each client (lat/lon)
-                                         ├── Propagate all EarthSatellite objects
-                                         └── Filter to visible (altitude > 0)
+PostgreSQL
+    │  GET /api/satellites, once per visit
+    ▼
+Browser
+    ├── Web Worker: SGP4 for the full catalog each second
+    └── three.js: globe, hair, and the view from the ground
 ```
 
 ## Project Structure
 
-```
-├── backend/
-│   ├── src/sky_radar/
-│   │   ├── main.py                  # FastAPI app factory + lifespan
-│   │   ├── config.py                # Pydantic BaseSettings
-│   │   ├── models.py                # SQLAlchemy 2.0 ORM (Satellite)
-│   │   ├── api/                     # HTTP/WS routes (thin, delegates to services)
-│   │   │   ├── dependencies.py
-│   │   │   ├── exceptions.py
-│   │   │   ├── health.py            # GET /health, GET /ready
-│   │   │   ├── satellites.py        # GET /api/satellites/search
-│   │   │   └── websocket.py         # WS /ws/{client_id}
-│   │   ├── infrastructure/
-│   │   │   ├── cache.py             # RedisCache (lock + TLE cache)
-│   │   │   ├── rate_limiter.py       # Redis-based rate limiter
-│   │   │   └── websocket_manager.py  # ConnectionManager
-│   │   ├── repositories/
-│   │   │   └── satellite.py         # SatelliteRepository (bulk upsert)
-│   │   ├── schemas/
-│   │   │   ├── satellite.py         # Pydantic models
-│   │   │   └── websocket.py         # WS message schemas
-│   │   └── services/
-│   │       ├── broadcaster.py       # 3s broadcast loop
-│   │       ├── celestrak.py         # CelesTrak HTTP client (retry/backoff)
-│   │       ├── tle_sync.py          # TLE sync orchestration
-│   │       └── tracker.py           # Skyfield orbital propagation
-│   ├── tests/
-│   ├── migrations/                  # Alembic
-│   ├── pyproject.toml
-│   └── Dockerfile
-├── frontend/
-│   ├── app.vue                      # Dashboard + map + WebSocket UI
-│   ├── components/
-│   │   ├── SatelliteMap.vue         # Leaflet map with satellite markers
-│   │   └── SatelliteSearch.vue      # Satellite name search with dropdown
-│   ├── composables/
-│   │   └── useWebSocket.ts          # WebSocket composable
-│   ├── tests/
-│   ├── nuxt.config.ts
-│   ├── nginx.conf                   # SPA + WS proxy to backend
-│   ├── Dockerfile
-│   └── vitest.config.ts
-├── docker/
-│   ├── docker-compose.infra.yml     # Postgres + Redis
-│   ├── docker-compose.backend.yml   # Backend service
-│   ├── docker-compose.frontend.yml  # Frontend service
-│   └── docker-compose.full.yml      # Full stack
-└── docs/plans/
-```
+See [AGENTS.md](./AGENTS.md#architecture) for the layout of the backend and the frontend.
 
 ## Quick Start
 
@@ -128,7 +77,7 @@ pnpm install
 make frontend         # starts on http://localhost:3000
 ```
 
-Open `http://localhost:3000`, enter your latitude/longitude, and watch satellites fly overhead.
+Open `http://localhost:3000` and pick a place. The first start takes a few minutes, because the backend downloads its data.
 
 ## Makefile Commands
 
@@ -193,8 +142,10 @@ docker compose -f docker/docker-compose.frontend.yml up -d
 |----------|-------------|
 | `GET /health` | Health check |
 | `GET /ready` | Readiness check |
+| `GET /api/satellites` | Name, catalog number, and orbit data of every satellite. The page uses this endpoint. |
 | `GET /api/satellites/search?q={query}` | Search satellites by name (case-insensitive) |
-| `WS /ws/{client_id}` | WebSocket — send lat/lon, receive satellite positions every 3s |
+| `GET /api/satellites/{name}/trajectory` | Positions along the orbit of one satellite |
+| `WS /ws/{client_id}` | Positions of the satellites over a location, every few seconds |
 
 ### WebSocket Protocol
 
@@ -203,12 +154,13 @@ docker compose -f docker/docker-compose.frontend.yml up -d
 {"latitude": 40.7128, "longitude": -74.0060}
 ```
 
-**Server → Client (3s interval):**
+**Server → Client:**
 ```json
 {
-  "type": "positions",
+  "timestamp": "2026-12-29T15:00:00+00:00",
+  "observer": {"latitude": 51.4, "longitude": -120.2},
   "satellites": [
-    {"name": "ISS (ZARYA)", "latitude": 51.4, "longitude": -120.2, "altitude": 408.0, "azimuth": 180.5, "elevation": 45.2}
+    {"name": "ISS (ZARYA)", "latitude": 51.4, "longitude": -120.2, "altitude_deg": 45.2, "azimuth_deg": 180.5, "range_km": 580.0, "is_visible": true}
   ]
 }
 ```
@@ -224,7 +176,7 @@ See [AGENTS.md](./AGENTS.md) for detailed commands, conventions, and verificatio
 ### Verification Order
 
 ```
-ruff check . → ruff format --check . → ty src/ → pytest
+ruff check . → ruff format --check . → ty check src/ → pytest
 ```
 
 ### Environment Variables
@@ -237,5 +189,4 @@ Copy `.env.example` to `.env` and configure:
 | `REDIS_URL` | `redis://localhost:6379` | Redis DSN |
 | `CORS_ORIGINS` | `["http://localhost:3000"]` | Allowed CORS origins |
 | `LOG_LEVEL` | `INFO` | Log level |
-| `TLE_SYNC_INTERVAL_HOURS` | `12` | TLE sync frequency |
-| `CELESTRAK_BASE_URL` | `https://celestrak.org` | CelesTrak API base URL |
+| `CELES_TRAK_BASE_URL` | `https://celestrak.org` | CelesTrak API base URL |

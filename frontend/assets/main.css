@@ -1,0 +1,86 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #__nuxt {
+    height: 100%;
+  }
+
+  body {
+    @apply overflow-hidden font-sans text-white antialiased;
+    background: linear-gradient(var(--sky-top, #1d2470), var(--sky-bottom, #6d4a94));
+  }
+
+  :focus-visible {
+    outline: 3px solid #fff;
+    outline-offset: 3px;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply rounded-full bg-sun px-6 py-3 text-lg font-semibold text-ink transition-transform active:scale-95 disabled:opacity-60;
+  }
+
+  .btn:hover:not(:disabled) {
+    background: #ffe27a;
+  }
+
+  .link {
+    @apply py-1 font-semibold underline decoration-2 underline-offset-4 hover:decoration-sun;
+  }
+
+  .chip {
+    @apply rounded-full bg-ink/75 ring-1 ring-white/25 px-3.5 py-1.5 text-[15px] font-medium transition-colors hover:bg-ink aria-pressed:bg-sun aria-pressed:text-ink;
+  }
+}
+
+.sky-canvas {
+  touch-action: none;
+}
+
+@media (min-width: 901px) {
+  .sky-canvas:not(.on-ground) {
+    mask-image: linear-gradient(90deg, transparent 32%, #000 44%);
+  }
+
+  .sky-canvas.on-ground {
+    mask-image: radial-gradient(ellipse 44% 72% at 10% 30%, rgb(0 0 0 / 0.15) 65%, #000);
+  }
+}
+
+@media (max-width: 900px) {
+  .sky-canvas.on-ground {
+    mask-image: linear-gradient(rgb(0 0 0 / 0.2) 26%, #000 36%);
+  }
+}
+
+.sky-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  border-radius: 8px;
+  padding: 2px 9px;
+  font-size: 15px;
+  font-weight: 600;
+  background: rgb(16 25 79 / 0.78);
+}
+
+.sky-label[data-kind='focus'] {
+  z-index: 1;
+  background: #ffd43b;
+  color: #10194f;
+}
+
+.sky-label[data-kind='compass']::first-letter {
+  text-transform: uppercase;
+}
+
+.sky-label[data-kind='compass'] {
+  background: none;
+  font-weight: 500;
+}
