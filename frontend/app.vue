@@ -1,64 +1,304 @@
 <template>
-  <div class="h-screen flex flex-col bg-gray-100 overflow-hidden">
-    <header class="h-14 bg-slate-900 flex items-center gap-2 px-4 shadow-lg z-50 flex-shrink-0">
-      <span class="text-2xl">🛰️</span>
-      <div>
-        <h1 class="text-lg font-bold bg-gradient-to-r from-cyan-400 to-blue-500 bg-clip-text text-transparent leading-tight">
-          What's On My Head
-        </h1>
-        <p class="text-xs text-slate-400 -mt-0.5">real-time satellite tracker</p>
-      </div>
-      <div class="ml-4 px-2 py-0.5 bg-slate-800 rounded text-xs text-slate-300">
-        {{ viewportCount }} overhead
-      </div>
-      <div
-class="ml-auto flex items-center gap-1.5 px-2.5 py-1 rounded-full"
-           :class="connected ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'">
-        <div
-class="w-2 h-2 rounded-full"
-             :class="connected ? 'bg-emerald-400' : 'bg-red-400'" />
-        <span class="text-xs font-medium">{{ connected ? 'Live' : 'Offline' }}</span>
-      </div>
-    </header>
-    <main class="flex-1 relative">
-      <ClientOnly>
-        <SatelliteMap ref="mapRef" :satellites="satellites" :center="[mapCenter.lat, mapCenter.lng]" @map-move="onMapMove" @viewport-count="onViewportCount" />
-        <SatelliteSearch @select="onSatelliteSelect" />
-      </ClientOnly>
-      <div class="absolute bottom-4 left-4 bg-white/90 backdrop-blur rounded-lg px-3 py-2 shadow z-[1000]">
-        <span class="text-sm font-mono">{{ mapCenter.lat.toFixed(4) }}°, {{ mapCenter.lng.toFixed(4) }}°</span>
-      </div>
+  <div class="relative h-dvh overflow-hidden">
+    <SkyCanvas ref="canvas" :view="view" :quip="quip" :texts="texts" :now="clock.now" @pin="dropPin" @pick="select" @failed="sceneFailed = true" />
+
+    <main ref="page" class="pointer-events-none relative flex h-full flex-col p-5 sm:p-8 lg:p-12 [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_form]:pointer-events-auto [&_input]:pointer-events-auto [&_label]:pointer-events-auto">
+      <p class="text-xl font-semibold">What's on my head</p>
+
+      <section v-if="problem" class="mt-6 max-w-lg lg:mt-8" role="alert">
+        <h1 class="title">{{ problem.title }}</h1>
+        <p class="lead">{{ problem.text }}</p>
+        <button v-if="problem.retry" class="btn mt-6" @click="catalog.load">Try again</button>
+      </section>
+
+      <section v-else-if="selected" class="mt-4 max-w-md lg:mt-8">
+        <h1 class="title">{{ selected.title }}</h1>
+        <p class="lead">{{ selected.purpose }}. {{ whereabouts }}</p>
+        <dl class="mt-5 max-w-sm text-[17px] max-sm:hidden">
+          <div v-for="[term, value] in facts" :key="term" class="flex justify-between border-t border-white/30 py-2.5">
+            <dt>{{ term }}</dt>
+            <dd class="font-semibold tabular-nums">{{ value }}</dd>
+          </div>
+        </dl>
+        <div class="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2">
+          <button v-if="place" class="btn" @click="toggleView">{{ view === 'globe' ? 'Look up' : 'Back to the globe' }}</button>
+          <button class="link" @click="select(null)">Show all satellites</button>
+        </div>
+      </section>
+
+      <section v-else-if="!place" class="mt-6 max-w-lg lg:mt-8">
+        <h1 class="title">What's on your head right now?</h1>
+        <p class="lead">{{ intro }}</p>
+        <div class="mt-6 max-w-md">
+          <SearchBox label="City" :find="findPlaces" nothing="No city has that name. Check the spelling, or click the globe." broken="City search isn't answering. Click the globe to drop a pin." @choose="goTo" />
+          <div class="mt-1 flex flex-wrap items-center gap-x-6 gap-y-2">
+            <button class="btn" @click="locate">Use my location</button>
+            <button class="link" @click="goTo(surprisePlace())">Surprise me</button>
+          </div>
+          <p class="mt-2 min-h-6 text-[15px] font-semibold text-sun" role="status">{{ locationMessage }}</p>
+        </div>
+      </section>
+
+      <section v-else class="mt-4 max-w-lg lg:mt-8" :class="view === 'ground' && 'ground'">
+        <h1 class="title" aria-live="off">{{ headline }}</h1>
+        <p class="lead">{{ view === 'globe' ? stationText : 'Drag to look around. Tap a satellite to meet it.' }}</p>
+        <ul v-if="view === 'globe'" class="mt-5 min-h-[14.6rem] max-w-[27rem] max-lg:hidden">
+          <li v-for="pick in picks" :key="pick.index">
+            <button class="-mx-3 flex w-[calc(100%+1.5rem)] items-baseline justify-between rounded-xl px-3 py-1.5 text-left hover:bg-ink/40" @click="select(pick.index)">
+              <span><b class="block text-lg font-semibold leading-tight">{{ pick.title }}</b><span class="text-[15px]">{{ pick.purpose }}</span></span>
+              <span class="tabular-nums">{{ pick.distance }}</span>
+            </button>
+          </li>
+        </ul>
+        <div class="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2">
+          <button class="btn" @click="toggleView">{{ view === 'globe' ? 'Look up' : 'Back to the globe' }}</button>
+          <button v-if="view === 'globe'" class="link" @click="goTo(surprisePlace(place.title))">Surprise me</button>
+          <button class="link" @click="leavePlace">Change place</button>
+        </div>
+      </section>
+
+      <footer v-if="place && !problem" class="mt-auto grid gap-3 lg:grid-cols-[minmax(0,34rem)_1fr] lg:items-end">
+        <div>
+          <div class="mb-3 flex gap-2 max-sm:overflow-x-auto max-sm:p-0.5 sm:flex-wrap" role="group" aria-label="Comb the hair by what satellites do">
+            <button class="chip shrink-0" :aria-pressed="group === null" @click="comb(null)">All</button>
+            <button v-for="g in GROUPS" :key="g.id" class="chip shrink-0" :aria-pressed="group === g.id" @click="comb(g.id)">{{ g.label }}</button>
+          </div>
+          <TimeControl :minutes="minutes" :fast="clock.fast.value" :text="timeText" @minutes="setMinutes" @fast="clock.setFast" />
+          <p class="mt-2 min-h-6 text-[15px] font-semibold text-sun" role="status">{{ staleText }}</p>
+        </div>
+        <div class="max-lg:hidden lg:ml-auto lg:w-72">
+          <SearchBox label="Find a satellite" :find="findByName" nothing="No satellite has that name." broken="Search failed. Try again." @choose="o => select(o.key)" />
+        </div>
+      </footer>
     </main>
   </div>
 </template>
 
 <script setup lang="ts">
-import type SatelliteMap from '~/components/SatelliteMap.vue'
+import type SkyCanvas from '~/components/SkyCanvas.vue'
+import type { View } from '~/scene/SkyScene'
+import { findSatellites, GROUPS, type Group } from '~/utils/catalog'
+import { compass, createObserver, EARTH_RADIUS_KM, lookAt, nextPass, PASS_DEG, periodMinutes, setTime, speedKmH, type Observer } from '~/utils/orbit'
+import { findPlaces, surprisePlace, type Place } from '~/utils/places'
+import { hairstyle, highlights, surveySky, type Batch, type Survey } from '~/utils/survey'
 
-const { connected, satellites, connect, sendLocation } = useWebSocket()
+/** Age, in days, above which the page warns that positions can be off. */
+const STALE_DAYS = 3
+const BATCH_MS = 1000
+const PASS_STEP_MS = 60_000
+const STATIONS = ['International Space Station', 'Tiangong']
 
-const mapCenter = ref({ lat: 40.7128, lng: -74.0060 })
-const viewportCount = ref(0)
-const mapRef = ref<InstanceType<typeof SatelliteMap>>()
+const canvas = ref<InstanceType<typeof SkyCanvas>>()
+const page = ref<HTMLElement>()
+const clock = useSkyClock()
+const catalog = useCatalog(onBatch)
+const { status, satellites, ageDays } = catalog
 
-const onMapMove = (center: { lat: number; lng: number }) => {
-  mapCenter.value = center
-  sendLocation(center.lat, center.lng)
+const place = ref<Place>()
+const observer = shallowRef<Observer>()
+const view = ref<View>('globe')
+const group = ref<Group | null>(null)
+const selectedIndex = ref<number | null>(null)
+const batch = shallowRef<Batch>()
+const survey = shallowRef<Survey>({ sky: [], above: [] })
+const time = ref(Date.now())
+const minutes = ref(0)
+const sceneFailed = ref(false)
+const locationMessage = ref('')
+let timer: ReturnType<typeof setInterval> | undefined
+
+const scene = computed(() => canvas.value?.scene)
+const selected = computed(() => selectedIndex.value === null ? undefined : satellites.value[selectedIndex.value])
+const km = (value: number) => `${Math.round(value).toLocaleString('en')} km`
+const clockTime = (date: Date) => date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })
+
+const problem = computed(() => {
+  if (sceneFailed.value) return { title: 'Your browser can\'t draw the globe', text: 'It needs WebGL. Turn on hardware acceleration, or open the page in another browser.', retry: false }
+  if (status.value === 'failed') return { title: 'I can\'t find my satellites', text: 'The satellite server isn\'t answering, so there is nothing to show yet.', retry: true }
+  return undefined
+})
+const intro = computed(() => ({
+  loading: place.value ? 'The satellites are on their way.' : 'Counting satellites. Pick a place in the meantime.',
+  waiting: 'The server is still fetching orbits. This can take a minute.',
+  failed: '',
+  ready: `${satellites.value.length.toLocaleString('en')} satellites are up there. Pick a place, or click the globe.`,
+})[status.value])
+
+const headline = computed(() => {
+  if (!batch.value) return `Counting satellites above ${place.value?.title}`
+  const n = survey.value.above.length
+  const kind = GROUPS.find(g => g.id === group.value)?.adjective ?? ''
+  return `${n || 'No'} ${kind}${n === 1 ? 'satellite is' : 'satellites are'} above ${place.value?.title}`
+})
+const quip = computed(() => {
+  if (!observer.value || !batch.value || problem.value) return ''
+  if (selected.value) return selected.value.group === 'crewed' ? 'People live up there!' : 'Oh, that one!'
+  return hairstyle(survey.value.above.length)
+})
+const picks = computed(() => highlights(survey.value, satellites.value, 4).map((s) => {
+  const { title, purpose } = satellites.value[s.index]!
+  return { index: s.index, title, purpose, distance: km(s.rangeKm) }
+}))
+
+/** Minute of scene time, which limits the pass search to one run a minute. */
+const passKey = computed(() => Math.floor(time.value / PASS_STEP_MS))
+const station = computed(() => {
+  if (!observer.value || passKey.value === 0) return undefined
+  const from = new Date(passKey.value * PASS_STEP_MS)
+  const stations = satellites.value.filter(s => STATIONS.includes(s.family))
+  const passes = stations.flatMap((satellite) => {
+    const look = lookAt(satellite.record, observer.value!, from)
+    if (look && look.elevation >= PASS_DEG) return [{ satellite, start: from, azimuth: look.azimuth, over: true }]
+    const pass = nextPass(satellite.record, observer.value!, from)
+    return pass ? [{ satellite, ...pass, over: false }] : []
+  })
+  return passes.sort((a, b) => a.start.getTime() - b.start.getTime())[0]
+})
+const stationText = computed(() => {
+  if (!satellites.value.length) return intro.value
+  if (!station.value) return 'No space station comes over in the next 24 hours.'
+  const { satellite, start, azimuth, over } = station.value
+  const name = satellite.family === 'Tiangong' ? 'Chinese space station' : 'International Space Station'
+  if (over) return `The ${name} is over you now, in the ${compass(azimuth)}!`
+  return `The ${name} comes over at ${clockTime(start)}, from the ${compass(azimuth)}.`
+})
+
+const selectedLook = computed(() => selected.value && observer.value ? lookAt(selected.value.record, observer.value, new Date(time.value)) : null)
+const whereabouts = computed(() => {
+  const look = selectedLook.value
+  if (!look) return ''
+  if (look.elevation < 0) return 'It is on the other side of Earth or below your horizon.'
+  return `It is ${km(look.rangeKm)} from you, ${look.elevation > 78 ? 'straight up' : `in the ${compass(look.azimuth)}`}.`
+})
+const nextEvent = computed<[string, string] | null>(() => {
+  if (!selected.value || !observer.value || !selectedLook.value) return null
+  const from = new Date(passKey.value * PASS_STEP_MS)
+  const up = selectedLook.value.elevation > 0
+  const date = up ? setTime(selected.value.record, observer.value, new Date(time.value)) : nextPass(selected.value.record, observer.value, from)?.start
+  if (up) return ['Leaves your sky', date ? clockTime(date) : 'Not today']
+  return ['Next over you', date ? clockTime(date) : 'Not today']
+})
+const facts = computed(() => {
+  const s = selected.value
+  if (!s || !batch.value) return []
+  const [x, y, z] = batch.value.positions.subarray(selectedIndex.value! * 3) as unknown as [number, number, number]
+  const radius = Math.hypot(x, y, z)
+  if (radius === 0) return []
+  const period = periodMinutes(s.record)
+  const rows: [string, string][] = [
+    ['Height', km(radius - EARTH_RADIUS_KM)],
+    ['Speed', `${(Math.round(speedKmH(radius, s.record) / 100) * 100).toLocaleString('en')} km/h`],
+    ['One trip round Earth', period > 120 ? `${(period / 60).toFixed(1)} hours` : `${Math.round(period)} min`],
+  ]
+  return nextEvent.value ? [...rows, nextEvent.value] : rows
+})
+
+const timeText = computed(() => {
+  const date = new Date(time.value)
+  return minutes.value < 1 ? `Now, ${clockTime(date)}` : `${date.toLocaleDateString('en-GB', { weekday: 'long' })}, ${clockTime(date)}`
+})
+const staleText = computed(() => ageDays.value > STALE_DAYS ? `These orbits are ${Math.round(ageDays.value)} days old, so positions can be off.` : '')
+
+const texts = () => [...page.value!.querySelectorAll('section, footer > div')]
+
+const findByName = (query: string) => findSatellites(satellites.value, query).map(s => ({ key: satellites.value.indexOf(s), title: s.title, detail: s.purpose }))
+
+function onBatch(next: Batch) {
+  batch.value = next
+  time.value = next.time
+  minutes.value = Math.round(clock.minutesAhead())
+  if (clock.fast.value && clock.minutesAhead() >= LOOKAHEAD_MINUTES) clock.setFast(false)
+  scene.value?.setBatch(next)
+  look()
+  if (clock.fast.value) catalog.propagateAt(clock.now())
 }
 
-const onViewportCount = (count: number) => {
-  viewportCount.value = count
+function look() {
+  if (!batch.value || !observer.value) return
+  survey.value = surveySky(satellites.value, batch.value, observer.value, group.value)
+  scene.value?.setSurvey(survey.value, highlights(survey.value, satellites.value, 14), group.value)
 }
 
-const onSatelliteSelect = (satellite: { name: string; norad_cat_id: number }) => {
-  mapRef.value?.flyToSatellite(satellite.name)
+function goTo(next: Place) {
+  place.value = next
+  locationMessage.value = ''
+  observer.value = createObserver(next.latitude, next.longitude)
+  scene.value?.setObserver(observer.value)
+  select(null)
+  look()
 }
+
+const dropPin = (latitude: number, longitude: number) => goTo({ key: 'pin', title: 'your pin', detail: '', latitude, longitude })
+
+function locate() {
+  locationMessage.value = 'Asking your browser where you are.'
+  navigator.geolocation.getCurrentPosition(
+    ({ coords }) => goTo({ key: 'me', title: 'you', detail: '', latitude: coords.latitude, longitude: coords.longitude }),
+    () => { locationMessage.value = 'Your browser didn\'t share your location. Type a city or click the globe.' },
+  )
+}
+
+function leavePlace() {
+  view.value = 'globe'
+  place.value = undefined
+  select(null)
+}
+
+function select(index: number | null) {
+  selectedIndex.value = index
+  scene.value?.select(index)
+}
+
+function toggleView() {
+  view.value = view.value === 'globe' ? 'ground' : 'globe'
+  if (view.value === 'ground') nextTick(() => scene.value?.select(selectedIndex.value))
+}
+
+function comb(next: Group | null) {
+  group.value = next
+  look()
+}
+
+function setMinutes(next: number) {
+  clock.setMinutes(next)
+  minutes.value = next
+  catalog.propagateAt(clock.now())
+}
+
+watch(clock.fast, on => on && catalog.propagateAt(clock.now()))
+watch([scene, satellites], () => {
+  if (!scene.value || !satellites.value.length) return
+  scene.value.setCatalog(satellites.value)
+  if (batch.value) scene.value.setBatch(batch.value)
+  look()
+})
+watch(status, s => s === 'ready' && catalog.propagateAt(clock.now()), { flush: 'post' })
 
 onMounted(() => {
-  connect()
+  catalog.load()
+  timer = setInterval(() => catalog.propagateAt(clock.now()), BATCH_MS)
 })
-
-watch(connected, (val) => {
-  if (val) sendLocation(mapCenter.value.lat, mapCenter.value.lng)
-})
+onUnmounted(() => clearInterval(timer))
 </script>
+
+<style scoped>
+.title {
+  text-wrap: balance;
+  font-size: clamp(2.1rem, 4.6vw, 4.4rem);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+}
+
+.lead {
+  margin-top: 0.9rem;
+  min-height: 2.8em;
+  font-size: clamp(1.05rem, 1.4vw, 1.25rem);
+  line-height: 1.4;
+}
+
+.ground .title {
+  font-size: clamp(1.8rem, 3vw, 2.8rem);
+}
+</style>
