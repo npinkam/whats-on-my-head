@@ -21,7 +21,8 @@
       v-if="options.length"
       :id="`${id}-options`"
       role="listbox"
-      class="absolute inset-x-0 top-full z-20 -mt-5 overflow-hidden rounded-2xl bg-white py-1.5 text-ink"
+      class="absolute inset-x-0 z-20 overflow-hidden rounded-2xl bg-white py-1.5 text-ink"
+      :class="opensUp ? 'bottom-full mb-2' : 'top-full -mt-5'"
     >
       <li
         v-for="(option, i) in options"
@@ -46,6 +47,7 @@ const props = defineProps<{
   find: (query: string) => Promise<T[]> | T[]
   nothing: string
   broken: string
+  opensUp?: boolean
 }>()
 const emit = defineEmits<{ choose: [option: T] }>()
 

@@ -67,7 +67,7 @@
           <p class="mt-2 min-h-6 text-[15px] font-semibold text-sun" role="status">{{ staleText }}</p>
         </div>
         <div class="max-lg:hidden lg:ml-auto lg:w-72">
-          <SearchBox label="Find a satellite" :find="findByName" nothing="No satellite has that name." broken="Search failed. Try again." @choose="o => select(o.key)" />
+          <SearchBox label="Find a satellite" opens-up :find="findByName" nothing="No satellite has that name." broken="Search failed. Try again." @choose="o => select(o.key)" />
         </div>
       </footer>
     </main>
