@@ -11,9 +11,7 @@ dependencies = [
     "alembic>=1.14.0",
     "pydantic>=2.10.0",
     "pydantic-settings>=2.6.0",
-    "redis>=5.2.0",
     "httpx>=0.28.0",
-    "skyfield>=1.48",
     "loguru>=0.7.2",
 ]
 
@@ -23,11 +21,9 @@ dev = [
     "pytest-asyncio>=0.24.0",
     "pytest-cov>=6.0.0",
     "pytest-httpx>=0.30.0",
-    "fakeredis>=2.26.0",
     "ruff>=0.8.0",
     "ty>=0.0.1",
-    "types-redis>=4.6.0",
-    "testcontainers[postgres,redis]>=4.0.0",
+    "testcontainers[postgres]>=4.0.0",
 ]
 
 [tool.ruff]
@@ -56,5 +52,5 @@ build-backend = "hatchling.build"
 
 [dependency-groups]
 dev = [
-    "testcontainers[postgres,redis]>=4.14.2",
+    "testcontainers[postgres]>=4.14.2",
 ]

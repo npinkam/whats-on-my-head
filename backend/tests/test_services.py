@@ -1,10 +1,9 @@
-import contextlib
+import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
+import pytest
 
-from sky_radar.api.exceptions import TLEFetchError
-from sky_radar.services.broadcaster import BroadcasterService
 from sky_radar.services.celestrak import CelesTrakClient
 from sky_radar.services.tle_sync import TLESyncService
 
@@ -15,19 +14,6 @@ NOAA 19
 1 33591U 09005A   24001.50000000  .00000095  00000-0  65573-4 0  9998
 2 33591  99.1903  33.8564 0013894 101.2758 258.9399 14.12508495776476
 """
-
-TLE_SAMPLE = [
-    (
-        "ISS (ZARYA)",
-        "1 25544U 98067A   24001.50000000  .00016717  00000-0  10270-3 0  9993",
-        "2 25544  51.6416 208.9163 0006703  40.5765 159.9227 15.72125391999999",
-    ),
-    (
-        "NOAA 19",
-        "1 33591U 09005A   24001.50000000  .00000095  00000-0  65573-4 0  9998",
-        "2 33591  99.1903  33.8564 0013894 101.2758 258.9399 14.12508495776476",
-    ),
-]
 
 
 def test_celestrak_parse_tle():
@@ -117,169 +103,13 @@ async def test_fetch_active_artifact_403_not_updated_no_artifact(monkeypatch, tm
     assert result == []
 
 
-async def test_tle_sync_service_sync_success():
-    mock_client = AsyncMock(spec=CelesTrakClient)
-    mock_client.fetch_active_artifact = AsyncMock(return_value=TLE_SAMPLE)
+async def test_sync_loop_survives_a_failed_sync(monkeypatch):
+    service = TLESyncService(AsyncMock(), AsyncMock(), max_age_hours=12)
+    service.sync = AsyncMock(side_effect=[RuntimeError("CelesTrak is down"), 2])
+    sleep = AsyncMock(side_effect=[None, asyncio.CancelledError])
+    monkeypatch.setattr("sky_radar.services.tle_sync.asyncio.sleep", sleep)
 
-    mock_cache = AsyncMock()
-    mock_cache.acquire_lock = AsyncMock(return_value=True)
-    mock_cache.release_lock = AsyncMock()
-    mock_cache.cache_tle_data = AsyncMock()
+    with pytest.raises(asyncio.CancelledError):
+        await service.run(MagicMock(return_value=AsyncMock()))
 
-    mock_repository = AsyncMock()
-    mock_repository.has_fresh_data = AsyncMock(return_value=False)
-    mock_repository.bulk_upsert = AsyncMock()
-
-    mock_tracker = MagicMock()
-    mock_tracker.update_satellites = MagicMock()
-
-    mock_session = AsyncMock()
-
-    service = TLESyncService(mock_client, mock_cache, mock_repository, mock_tracker)
-
-    count = await service.sync(mock_session)
-
-    assert count == 2
-    mock_client.fetch_active_artifact.assert_called_once()
-    mock_repository.bulk_upsert.assert_called_once()
-    mock_cache.cache_tle_data.assert_called_once()
-    mock_tracker.update_satellites.assert_called_once()
-    mock_cache.release_lock.assert_called_once()
-
-
-async def test_tle_sync_service_lock_not_acquired():
-    mock_client = AsyncMock(spec=CelesTrakClient)
-    mock_cache = AsyncMock()
-    mock_cache.acquire_lock = AsyncMock(return_value=False)
-    mock_cache.release_lock = AsyncMock()
-
-    mock_repository = AsyncMock()
-    mock_repository.has_fresh_data = AsyncMock(return_value=False)
-    mock_tracker = MagicMock()
-    mock_session = AsyncMock()
-
-    service = TLESyncService(mock_client, mock_cache, mock_repository, mock_tracker)
-
-    count = await service.sync(mock_session)
-
-    assert count == 0
-    mock_client.fetch_active_artifact.assert_not_called()
-    mock_repository.bulk_upsert.assert_not_called()
-
-
-async def test_tle_sync_service_fetch_failure():
-    mock_client = AsyncMock(spec=CelesTrakClient)
-    mock_client.fetch_active_artifact = AsyncMock(side_effect=TLEFetchError("active", "timeout"))
-
-    mock_cache = AsyncMock()
-    mock_cache.acquire_lock = AsyncMock(return_value=True)
-    mock_cache.release_lock = AsyncMock()
-
-    mock_repository = AsyncMock()
-    mock_repository.has_fresh_data = AsyncMock(return_value=False)
-    mock_tracker = MagicMock()
-    mock_session = AsyncMock()
-
-    service = TLESyncService(mock_client, mock_cache, mock_repository, mock_tracker)
-
-    with contextlib.suppress(TLEFetchError):
-        await service.sync(mock_session)
-
-    mock_repository.bulk_upsert.assert_not_called()
-    mock_cache.release_lock.assert_called_once()
-
-
-async def test_tle_sync_service_releases_lock_on_error():
-    mock_client = AsyncMock(spec=CelesTrakClient)
-    mock_client.fetch_active_artifact = AsyncMock(side_effect=RuntimeError("unexpected"))
-
-    mock_cache = AsyncMock()
-    mock_cache.acquire_lock = AsyncMock(return_value=True)
-    mock_cache.release_lock = AsyncMock()
-
-    mock_repository = AsyncMock()
-    mock_repository.has_fresh_data = AsyncMock(return_value=False)
-    mock_tracker = MagicMock()
-    mock_session = AsyncMock()
-
-    service = TLESyncService(mock_client, mock_cache, mock_repository, mock_tracker)
-
-    with contextlib.suppress(RuntimeError):
-        await service.sync(mock_session)
-
-    mock_cache.release_lock.assert_called_once()
-
-
-async def test_tle_sync_service_skips_fetch_if_fresh():
-    mock_client = AsyncMock()
-    mock_client.fetch_active_artifact = AsyncMock()
-
-    mock_cache = AsyncMock()
-    mock_cache.cache_tle_data = AsyncMock()
-
-    mock_repository = AsyncMock()
-    mock_repository.has_fresh_data = AsyncMock(return_value=True)
-    mock_repository.get_all_serialized = AsyncMock(
-        return_value=[
-            {
-                "norad_cat_id": 25544,
-                "name": "ISS (ZARYA)",
-                "tle_line1": "1 25544U 98067A   24001.50000000  .00016717  00000-0  10270-3 0  9993",  # noqa: E501
-                "tle_line2": "2 25544  51.6416 208.9163 0006703  40.5765 159.9227 15.72125391999999",  # noqa: E501
-                "epoch": "2024-01-01T00:00:00",
-            },
-        ]
-    )
-
-    mock_tracker = MagicMock()
-    mock_tracker.update_satellites = MagicMock()
-
-    mock_session = AsyncMock()
-
-    service = TLESyncService(mock_client, mock_cache, mock_repository, mock_tracker)
-
-    count = await service.sync(mock_session)
-
-    assert count == 1
-    mock_client.fetch_active_artifact.assert_not_called()
-    mock_cache.cache_tle_data.assert_called_once()
-    mock_tracker.update_satellites.assert_called_once()
-
-
-async def test_tle_sync_service_dedup_duplicate_names():
-    mock_client = AsyncMock(spec=CelesTrakClient)
-    mock_client.fetch_active_artifact = AsyncMock(return_value=TLE_SAMPLE + [TLE_SAMPLE[0]])
-
-    mock_cache = AsyncMock()
-    mock_cache.acquire_lock = AsyncMock(return_value=True)
-    mock_cache.release_lock = AsyncMock()
-    mock_cache.cache_tle_data = AsyncMock()
-
-    mock_repository = AsyncMock()
-    mock_repository.has_fresh_data = AsyncMock(return_value=False)
-    mock_repository.bulk_upsert = AsyncMock()
-
-    mock_tracker = MagicMock()
-    mock_tracker.update_satellites = MagicMock()
-
-    mock_session = AsyncMock()
-
-    service = TLESyncService(mock_client, mock_cache, mock_repository, mock_tracker)
-
-    count = await service.sync(mock_session)
-
-    assert count == 2
-    call_args = mock_repository.bulk_upsert.call_args[0][1]
-    assert len(call_args) == 2
-
-
-def test_broadcaster_service_init():
-    mock_tracker = MagicMock()
-    mock_manager = MagicMock()
-    mock_repository = AsyncMock()
-
-    service = BroadcasterService(mock_tracker, mock_manager, mock_repository)
-
-    assert service.tracker is mock_tracker
-    assert service.manager is mock_manager
-    assert service.repository is mock_repository
+    assert service.sync.await_count == 2

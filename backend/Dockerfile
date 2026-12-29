@@ -21,8 +21,7 @@ WORKDIR /app
 ENV PYTHONUNBUFFERED=1
 
 COPY --from=builder /app /app
-RUN .venv/bin/python -c "from skyfield.api import load; load('de421.bsp')" && \
-    chown -R skyradar:skyradar /app
+RUN chown -R skyradar:skyradar /app
 
 EXPOSE 8000
 

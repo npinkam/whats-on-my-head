@@ -4,7 +4,7 @@
 
 ```bash
 # Quick commands (from project root)
-make infra             # Start PostgreSQL and Redis
+make infra             # Start PostgreSQL
 make backend           # Start backend dev server
 make frontend          # Start frontend dev server
 make test              # Run all tests (gate — run before calling done)
@@ -23,7 +23,7 @@ uv run ruff check .              # Lint
 uv run ruff format .             # Format
 uv run ty check src/             # Typecheck
 uv run pytest                    # All tests
-uv run pytest tests/test_tracker.py::test_observer_position  # Single test
+uv run pytest tests/test_api.py::test_health_endpoint  # Single test
 uv run alembic upgrade head      # Apply migrations
 uv run alembic revision --autogenerate -m "description"  # New migration
 uv run uvicorn sky_radar.main:app --reload  # Dev server
@@ -42,33 +42,29 @@ pnpm generate                    # Static build that the Docker image serves
 
 - **Backend**: FastAPI app in `backend/src/sky_radar/`. Entry point: `main.py`.
 - **Frontend**: Nuxt 3 app in `frontend/`, rendered only in the browser. Entry point: `app.vue`.
-- **Pipeline**: CelesTrak → Redis lock → Postgres upsert → `GET /api/satellites` → Web Worker in the browser → three.js scene.
+- **Pipeline**: CelesTrak → sync loop in the backend → Postgres upsert → `GET /api/satellites` → Web Worker in the browser → three.js scene.
 - **Orbital math**: The browser calculates every position. The page loads the orbit data (TLEs) once, and `workers/propagate.ts` runs SGP4 (`satellite.js`) for the full catalog each second. Shaders move the satellites between two results.
 - **Coordinates**: Positions are Earth-fixed kilometres. The scene uses globe radii, with `(x, y, z)` stored as `(x, z, -y)`. `toScene` in `SkyScene.ts` converts them.
 - **Overhead**: A satellite counts as "above" a place at 30 degrees of elevation or higher. `utils/survey.ts` applies this rule.
-- **Redis**: Holds the sync lock, a TLE cache that no request reads, and the rate limit counters.
-- **Not used by the page**: The WebSocket stream, `BroadcasterService`, `SatelliteTracker`, and the search and trajectory endpoints work, but the frontend doesn't call them.
+- **Sync**: `TLESyncService.run` checks each hour and downloads the catalog when the stored data is older than `TLE_SYNC_INTERVAL_HOURS`. Nothing guards against two backend processes that download at the same time, so run one process.
 - **DB**: SQLAlchemy 2.0 async models in `models.py`. Migrations via Alembic in `migrations/`.
 
 ### Backend package structure
 
 ```text
 backend/src/sky_radar/
-├── main.py              # App factory, lifespan, 12-hour sync loop
+├── main.py              # App factory and lifespan
 ├── config.py            # Pydantic BaseSettings
 ├── logging.py           # Loguru configuration
 ├── models.py            # SQLAlchemy ORM models
-├── api/                 # HTTP/WS routes
+├── api/                 # HTTP routes
 │   ├── dependencies.py  # FastAPI Depends functions
-│   ├── exceptions.py    # Error types that main.py maps to responses
+│   ├── exceptions.py    # TLEFetchError
 │   ├── health.py        # GET /health, GET /ready
-│   ├── satellites.py    # GET /api/satellites, GET /api/satellites/search
-│   ├── trajectory.py    # GET /api/satellites/{name}/trajectory
-│   └── websocket.py     # WS /ws/{client_id}
+│   └── satellites.py    # GET /api/satellites
 ├── schemas/             # Pydantic models
 ├── repositories/        # Data access layer (class-based)
-├── services/            # celestrak, tle_sync, tracker, broadcaster
-└── infrastructure/      # cache, rate_limiter, websocket_manager
+└── services/            # celestrak (HTTP client), tle_sync (sync loop)
 ```
 
 ### Frontend structure
@@ -97,15 +93,15 @@ frontend/
 
 ## Environment
 
-- Required services: PostgreSQL and Redis. `make infra` starts both.
+- Required service: PostgreSQL. `make infra` starts it.
 - The frontend needs pnpm 10 or later.
-- The first backend start downloads `de421.bsp` (about 30 MB) and the CelesTrak catalog. The page says that it's waiting for orbits until the catalog is in the database.
+- The first backend start downloads the CelesTrak catalog. The page says that it's waiting for orbits until the catalog is in the database.
 - City search calls the Open-Meteo geocoding API from the browser. The rest of the page needs only the backend.
 - If the integration tests fail with `container did not become running`, set `TESTCONTAINERS_RYUK_DISABLED=true`.
 
 Docker stacks in `docker/`:
 
-- `docker-compose.infra.yml`: Postgres and Redis (recommended for local dev)
+- `docker-compose.infra.yml`: Postgres (recommended for local dev)
 - `docker-compose.backend.yml`: Backend service
 - `docker-compose.frontend.yml`: Frontend service
 - `docker-compose.full.yml`: All services

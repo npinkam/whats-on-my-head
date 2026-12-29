@@ -1,69 +1,52 @@
+import asyncio
 from datetime import UTC, datetime
 
 from loguru import logger
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from sky_radar.infrastructure.cache import RedisCache
 from sky_radar.repositories.satellite import SatelliteRepository
 from sky_radar.schemas.satellite import SatelliteUpsertData
 from sky_radar.services.celestrak import CelesTrakClient
-from sky_radar.services.tracker import SatelliteTracker
+
+CHECK_INTERVAL_SECONDS = 3600
 
 
 class TLESyncService:
     def __init__(
-        self,
-        client: CelesTrakClient,
-        cache: RedisCache,
-        repository: SatelliteRepository,
-        tracker: SatelliteTracker,
+        self, client: CelesTrakClient, repository: SatelliteRepository, max_age_hours: int
     ):
         self.client = client
-        self.cache = cache
         self.repository = repository
-        self.tracker = tracker
+        self.max_age_hours = max_age_hours
+
+    async def run(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        """Syncs until cancellation. After a failure, the next check tries again."""
+        while True:
+            try:
+                async with session_factory() as session:
+                    await self.sync(session)
+            except Exception as e:
+                logger.error(f"TLE sync failed: {e}")
+            await asyncio.sleep(CHECK_INTERVAL_SECONDS)
 
     async def sync(self, session: AsyncSession) -> int:
-        if await self.repository.has_fresh_data(session):
-            logger.info("DB data is fresh (<12h), loading from DB")
-            satellites_data = await self.repository.get_all_serialized(session)
-            if satellites_data:
-                await self.cache.cache_tle_data(satellites_data)
-                self.tracker.update_satellites(satellites_data)
-                logger.info(f"Loaded {len(satellites_data)} satellites from DB")
-            return len(satellites_data)
-
-        if not await self.cache.acquire_lock():
-            logger.info("Another worker is syncing TLE data")
+        """Stores a new catalog and returns its size. Fresh stored data makes it return early."""
+        if await self.repository.has_fresh_data(session, self.max_age_hours):
+            logger.debug("TLE data is fresh")
             return 0
 
-        try:
-            tles = await self.client.fetch_active_artifact()
-            satellites_data = [
-                SatelliteUpsertData(
-                    norad_cat_id=int(line1[2:7]),
-                    name=name,
-                    tle_line1=line1,
-                    tle_line2=line2,
-                    epoch=datetime.now(tz=UTC).replace(tzinfo=None),
-                )
-                for name, line1, line2 in tles
-            ]
-            seen: dict[int, SatelliteUpsertData] = {}
-            for s in satellites_data:
-                seen[s.norad_cat_id] = s
-            satellites_data = list(seen.values())
-
-            if satellites_data:
-                await self.repository.bulk_upsert(session, satellites_data)
-                serialized = [s.model_dump(mode="json") for s in satellites_data]
-                await self.cache.cache_tle_data(serialized)
-                self.tracker.update_satellites(serialized)
-                logger.info(f"Synced {len(satellites_data)} satellites")
-            else:
-                logger.warning("No satellite data fetched")
-
-            return len(satellites_data)
-
-        finally:
-            await self.cache.release_lock()
+        tles = await self.client.fetch_active_artifact()
+        now = datetime.now(tz=UTC).replace(tzinfo=None)
+        satellites = {
+            int(line1[2:7]): SatelliteUpsertData(
+                norad_cat_id=int(line1[2:7]),
+                name=name,
+                tle_line1=line1,
+                tle_line2=line2,
+                epoch=now,
+            )
+            for name, line1, line2 in tles
+        }
+        await self.repository.bulk_upsert(session, list(satellites.values()))
+        logger.info(f"Synced {len(satellites)} satellites")
+        return len(satellites)

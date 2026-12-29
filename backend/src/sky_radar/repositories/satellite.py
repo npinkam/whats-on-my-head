@@ -13,7 +13,7 @@ class SatelliteRepository:
         result = await session.execute(select(func.max(Satellite.updated_at)))
         return result.scalar()
 
-    async def has_fresh_data(self, session: AsyncSession, hours: int = 12) -> bool:
+    async def has_fresh_data(self, session: AsyncSession, hours: int) -> bool:
         max_updated = await self.get_max_updated_at(session)
         if max_updated is None:
             return False
@@ -33,10 +33,6 @@ class SatelliteRepository:
             }
             for s in satellites
         ]
-
-    async def get_all(self, session: AsyncSession) -> list[Satellite]:
-        result = await session.execute(select(Satellite))
-        return list(result.scalars().all())
 
     async def bulk_upsert(
         self,
@@ -58,6 +54,7 @@ class SatelliteRepository:
                     "tle_line1": stmt.excluded.tle_line1,
                     "tle_line2": stmt.excluded.tle_line2,
                     "epoch": stmt.excluded.epoch,
+                    "updated_at": func.now(),
                 },
             )
             await session.execute(stmt)

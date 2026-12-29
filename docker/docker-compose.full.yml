@@ -15,18 +15,6 @@ services:
       timeout: 5s
       retries: 5
 
-  redis:
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
   backend:
     build:
       context: ../backend
@@ -35,13 +23,10 @@ services:
       - "8000:8000"
     environment:
       DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/sky_radar
-      REDIS_URL: redis://redis:6379
       CORS_ORIGINS: '["http://localhost:3000"]'
       LOG_LEVEL: INFO
     depends_on:
       postgres:
-        condition: service_healthy
-      redis:
         condition: service_healthy
 
   frontend:
@@ -57,4 +42,3 @@ services:
 
 volumes:
   postgres_data:
-  redis_data:
