@@ -63,16 +63,14 @@ git clone <repo-url> && cd whats-on-my-head
 # 2. Start infrastructure (Postgres)
 make infra
 
-# 3. Backend setup (separate terminal)
-cd backend
-uv sync
-cp .env.example .env
+# 3. Set up and start the backend
+cp .env.example backend/.env
+(cd backend && uv sync)
 make migrate
 make backend          # starts on http://localhost:8000
 
-# 4. Frontend setup (separate terminal)
-cd frontend
-pnpm install
+# 4. Set up and start the frontend, in a second terminal
+(cd frontend && pnpm install)
 make frontend         # starts on http://localhost:3000
 ```
 
@@ -159,7 +157,7 @@ ruff check . → ruff format --check . → ty check src/ → pytest
 
 ### Environment Variables
 
-Copy `.env.example` to `.env` and configure:
+The backend reads `backend/.env`. Copy `.env.example` there and change the values that you need:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
