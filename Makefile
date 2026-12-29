@@ -7,7 +7,7 @@ help: ## Show this help
 
 # ─── Infrastructure ──────────────────────────────────────────────────────────
 
-infra: ## Start PostgreSQL and Redis
+infra: ## Start PostgreSQL
 	docker compose -f docker/docker-compose.infra.yml up -d
 
 infra-down: ## Stop infrastructure

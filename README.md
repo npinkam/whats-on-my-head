@@ -8,8 +8,7 @@ Orbit data comes from [CelesTrak](https://celestrak.org). The browser calculates
 
 | Layer | Technology |
 |-------|-----------|
-| Backend | Python 3.12+, FastAPI, Skyfield, SQLAlchemy 2.0, asyncpg |
-| State | Redis (distributed lock + TLE cache + rate limiter) |
+| Backend | Python 3.12+, FastAPI, SQLAlchemy 2.0, asyncpg |
 | Database | PostgreSQL 16 |
 | Frontend | Nuxt 3, Vue 3.5+, three.js, satellite.js, Tailwind CSS |
 | Tooling | uv, Ruff, ty, pnpm, ESLint, Vitest |
@@ -31,7 +30,7 @@ This project was built with AI-assisted development tools:
 CelesTrak (every 12 hours)
     │
     ▼
-FastAPI sync task, guarded by a Redis lock
+FastAPI sync loop
     │
     ▼
 PostgreSQL
@@ -52,7 +51,7 @@ See [AGENTS.md](./AGENTS.md#architecture) for the layout of the backend and the 
 
 - Python 3.12+
 - Node.js 20+
-- Docker (for Postgres + Redis)
+- Docker, which runs Postgres
 - `uv` (package manager: `curl -LsSf https://astral.sh/uv/install.sh | sh`)
 
 ### Setup
@@ -61,29 +60,27 @@ See [AGENTS.md](./AGENTS.md#architecture) for the layout of the backend and the 
 # 1. Clone and enter the repo
 git clone <repo-url> && cd whats-on-my-head
 
-# 2. Start infrastructure (Postgres + Redis)
+# 2. Start infrastructure (Postgres)
 make infra
 
-# 3. Backend setup (separate terminal)
-cd backend
-uv sync
-cp .env.example .env
+# 3. Set up and start the backend
+cp .env.example backend/.env
+(cd backend && uv sync)
 make migrate
 make backend          # starts on http://localhost:8000
 
-# 4. Frontend setup (separate terminal)
-cd frontend
-pnpm install
+# 4. Set up and start the frontend, in a second terminal
+(cd frontend && pnpm install)
 make frontend         # starts on http://localhost:3000
 ```
 
-Open `http://localhost:3000` and pick a place. The first start takes a few minutes, because the backend downloads its data.
+Open `http://localhost:3000` and pick a place. On the first start, the page waits until the backend has the catalog.
 
 ## Makefile Commands
 
 ```bash
 # Infrastructure
-make infra                    # Start PostgreSQL and Redis
+make infra                    # Start PostgreSQL
 make infra-down               # Stop infrastructure
 
 # Development
@@ -142,28 +139,7 @@ docker compose -f docker/docker-compose.frontend.yml up -d
 |----------|-------------|
 | `GET /health` | Health check |
 | `GET /ready` | Readiness check |
-| `GET /api/satellites` | Name, catalog number, and orbit data of every satellite. The page uses this endpoint. |
-| `GET /api/satellites/search?q={query}` | Search satellites by name (case-insensitive) |
-| `GET /api/satellites/{name}/trajectory` | Positions along the orbit of one satellite |
-| `WS /ws/{client_id}` | Positions of the satellites over a location, every few seconds |
-
-### WebSocket Protocol
-
-**Client → Server:**
-```json
-{"latitude": 40.7128, "longitude": -74.0060}
-```
-
-**Server → Client:**
-```json
-{
-  "timestamp": "2026-12-29T15:00:00+00:00",
-  "observer": {"latitude": 51.4, "longitude": -120.2},
-  "satellites": [
-    {"name": "ISS (ZARYA)", "latitude": 51.4, "longitude": -120.2, "altitude_deg": 45.2, "azimuth_deg": 180.5, "range_km": 580.0, "is_visible": true}
-  ]
-}
-```
+| `GET /api/satellites` | Name, catalog number, and orbit data of every satellite. |
 
 ## TLE Sync
 
@@ -181,12 +157,12 @@ ruff check . → ruff format --check . → ty check src/ → pytest
 
 ### Environment Variables
 
-Copy `.env.example` to `.env` and configure:
+The backend reads `backend/.env`. Copy `.env.example` there and change the values that you need:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `DATABASE_URL` | `postgresql+asyncpg://postgres:postgres@localhost:5432/sky_radar` | Postgres DSN |
-| `REDIS_URL` | `redis://localhost:6379` | Redis DSN |
 | `CORS_ORIGINS` | `["http://localhost:3000"]` | Allowed CORS origins |
 | `LOG_LEVEL` | `INFO` | Log level |
+| `TLE_SYNC_INTERVAL_HOURS` | `12` | Age at which the backend downloads the catalog again. It checks once an hour. |
 | `CELES_TRAK_BASE_URL` | `https://celestrak.org` | CelesTrak API base URL |
