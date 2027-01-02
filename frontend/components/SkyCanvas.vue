@@ -1,5 +1,5 @@
 <template>
-  <div class="absolute inset-0">
+  <div class="sticky top-0 h-dvh overflow-hidden">
     <canvas
       ref="canvas"
       class="sky-canvas absolute inset-0 h-full w-full"
@@ -21,6 +21,7 @@ const props = defineProps<{ view: View, quip: string, texts: () => Element[], no
 const emit = defineEmits<{
   pin: [latitude: number, longitude: number]
   pick: [index: number]
+  ready: []
   failed: []
 }>()
 
@@ -41,6 +42,7 @@ onMounted(async () => {
     resizer = new ResizeObserver(() => created.resize())
     resizer.observe(canvas.value!)
     await created.load()
+    emit('ready')
   }
   catch (error) {
     console.error('Failed to start the 3D scene:', error)
@@ -153,9 +155,18 @@ defineExpose({ scene })
 
 @media (max-width: 900px) {
   .quip {
-    top: calc(var(--r) * 0.24);
-    left: calc(var(--r) * 0.06);
+    top: auto;
+    bottom: calc(var(--r) * 0.36);
+    left: 0;
     max-width: 11rem;
+    border-radius: 18px;
+    transform: translateX(-50%);
+  }
+}
+
+@media (max-height: 600px), (max-width: 900px) and (max-height: 700px) {
+  .quip {
+    display: none;
   }
 }
 </style>

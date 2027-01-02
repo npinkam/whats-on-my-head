@@ -1,0 +1,93 @@
+<div class="splash">
+  <div class="splash-earth"><i></i><i></i><b></b></div>
+  <p>Counting satellites</p>
+  <div class="splash-bar"></div>
+</div>
+<style>
+  .splash {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 1rem;
+    background: linear-gradient(#1d2470, #6d4a94);
+    color: #fff;
+    font: 600 1.5rem/1.2 'Gabarito Variable', system-ui, sans-serif;
+  }
+
+  .splash p {
+    margin: 0;
+  }
+
+  .splash-earth {
+    --e: min(10rem, 30vh);
+    position: relative;
+    width: var(--e);
+    height: var(--e);
+    border-radius: 50%;
+    background: #1550a0;
+    animation: splash-nod 1.6s ease-in-out infinite alternate;
+  }
+
+  .splash-earth i {
+    position: absolute;
+    top: 32%;
+    left: 24%;
+    width: 21%;
+    height: 25%;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 30%, #10194f 0 38%, #fff 42%);
+  }
+
+  .splash-earth i + i {
+    left: 55%;
+  }
+
+  .splash-earth b {
+    position: absolute;
+    top: 66%;
+    left: 45%;
+    width: 10%;
+    height: 10%;
+    border-radius: 50%;
+    background: #10194f;
+  }
+
+  .splash-bar {
+    width: min(16rem, 70vw);
+    height: 0.5rem;
+    overflow: hidden;
+    border-radius: 99px;
+    background: rgb(255 255 255 / 0.25);
+  }
+
+  .splash-bar::after {
+    content: '';
+    display: block;
+    width: 35%;
+    height: 100%;
+    border-radius: 99px;
+    background: #ffd43b;
+    animation: splash-slide 1.4s ease-in-out infinite alternate;
+  }
+
+  @keyframes splash-slide {
+    to { transform: translateX(186%); }
+  }
+
+  @keyframes splash-nod {
+    from { transform: rotate(-5deg); }
+    to { transform: rotate(5deg); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .splash-earth {
+      animation: none;
+    }
+
+    .splash-bar::after {
+      animation-duration: 6s;
+    }
+  }
+</style>

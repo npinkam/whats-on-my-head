@@ -1,3 +1,5 @@
+import plugin from 'tailwindcss/plugin'
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: [
@@ -13,5 +15,5 @@ export default {
       fontFamily: { sans: ['Gabarito Variable', 'system-ui', 'sans-serif'] },
     },
   },
-  plugins: [],
+  plugins: [plugin(({ addVariant }) => addVariant('short', '@media (max-height: 500px)'))],
 }

@@ -1,5 +1,5 @@
 <template>
-  <div class="flex items-center gap-4">
+  <div class="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap sm:gap-x-4">
     <button class="chip w-[8.5rem] shrink-0" :aria-pressed="fast" @click="emit('fast', !fast)">
       {{ fast ? 'Normal speed' : 'Speed up time' }}
     </button>
@@ -16,7 +16,7 @@
         @input="emit('minutes', Number(($event.target as HTMLInputElement).value))"
       >
     </label>
-    <button class="link shrink-0 text-[15px]" :class="minutes < 1 && 'invisible'" @click="emit('minutes', 0)">Back to now</button>
+    <button class="link shrink-0 text-[15px] max-sm:w-full max-sm:text-right" :class="minutes < 1 && 'invisible'" @click="emit('minutes', 0)">Back to now</button>
   </div>
 </template>
 
