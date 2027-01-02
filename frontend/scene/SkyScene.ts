@@ -1,6 +1,7 @@
 import { gstime } from 'satellite.js'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import landUrl from '../assets/land.png'
 import type { Group, Satellite } from '../utils/catalog'
 import { DEG, DIRECTIONS, dot, earthFixedState, EARTH_RADIUS_KM, lookAngles, periodMinutes, sunDirection, sunElevation, type Observer, type Vec3 } from '../utils/orbit'
 import { css, skyColors, type Rgb } from '../utils/skyColor'
@@ -117,7 +118,7 @@ export class SkyScene {
   }
 
   async load() {
-    const texture = await new THREE.TextureLoader().loadAsync('/land.png')
+    const texture = await new THREE.TextureLoader().loadAsync(landUrl)
     texture.generateMipmaps = false
     texture.minFilter = THREE.LinearFilter
     this.uniforms.land.value = texture

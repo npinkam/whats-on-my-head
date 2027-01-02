@@ -47,6 +47,7 @@ pnpm generate                    # Static build that the Docker image serves
 - **Coordinates**: Positions are Earth-fixed kilometres. The scene uses globe radii, with `(x, y, z)` stored as `(x, z, -y)`. `toScene` in `SkyScene.ts` converts them.
 - **Overhead**: A satellite counts as "above" a place at 30 degrees of elevation or higher. `utils/survey.ts` applies this rule.
 - **Sync**: `TLESyncService.run` checks each hour and downloads the catalog when the stored data is older than `TLE_SYNC_INTERVAL_HOURS`. Nothing guards against two backend processes that download at the same time, so run one process.
+- **Demo**: `deploy-demo.yml` publishes the page to GitHub Pages with the catalog as a file. It runs once a day and on each push to `main`, and it uses no database. `NUXT_PUBLIC_CATALOG_URL` sets the address that the page loads the catalog from, and the default is the backend's API.
 - **DB**: SQLAlchemy 2.0 async models in `models.py`. Migrations via Alembic in `migrations/`.
 
 ### Backend package structure
@@ -54,6 +55,7 @@ pnpm generate                    # Static build that the Docker image serves
 ```text
 backend/src/sky_radar/
 ├── main.py              # App factory and lifespan
+├── export.py            # Writes the catalog to a JSON file for the demo
 ├── config.py            # Pydantic BaseSettings
 ├── logging.py           # Loguru configuration
 ├── models.py            # SQLAlchemy ORM models
@@ -77,7 +79,7 @@ frontend/
 ├── scene/               # SkyScene (three.js), shaders, skyline
 ├── utils/               # orbit (math), catalog (names and groups), survey, places, skyColor
 ├── workers/             # propagate (SGP4 for the full catalog)
-├── public/land.png      # Land mask for the globe and for the town-or-sea skyline
+├── assets/              # main.css, and land.png (land mask for the globe and the skyline)
 └── tests/               # Vitest
 ```
 

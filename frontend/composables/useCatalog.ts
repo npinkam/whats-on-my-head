@@ -9,7 +9,7 @@ const RETRY_MS = 5000
 
 /** Loads the catalog and passes the position of each satellite to `onBatch`. */
 export function useCatalog(onBatch: (batch: Batch) => void) {
-  const apiBase = useRuntimeConfig().public.apiBase
+  const { catalogUrl } = useRuntimeConfig().public
   const status = ref<CatalogStatus>('loading')
   const satellites = shallowRef<Satellite[]>([])
   const ageDays = ref(0)
@@ -35,7 +35,7 @@ export function useCatalog(onBatch: (batch: Batch) => void) {
     clearTimeout(retry)
     status.value = 'loading'
     try {
-      const response = await fetch(`${apiBase}/api/satellites`)
+      const response = await fetch(catalogUrl)
       if (!response.ok) throw new Error(`The server answered ${response.status}`)
       const rows: CatalogRow[] = (await response.json()).satellites
       if (rows.length === 0) {

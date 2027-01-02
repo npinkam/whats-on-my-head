@@ -1,9 +1,12 @@
 import asyncio
+import json
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
 
+from sky_radar.api.exceptions import TLEFetchError
+from sky_radar.export import export, main
 from sky_radar.services.celestrak import CelesTrakClient
 from sky_radar.services.tle_sync import TLESyncService
 
@@ -113,3 +116,28 @@ async def test_sync_loop_survives_a_failed_sync(monkeypatch):
         await service.run(MagicMock(return_value=AsyncMock()))
 
     assert service.sync.await_count == 2
+
+
+async def test_export_writes_the_api_format(monkeypatch, tmp_path, sample_tle_list):
+    tles = CelesTrakClient()._parse_tle(SAMPLE_TLE_TEXT)
+    monkeypatch.setattr(CelesTrakClient, "fetch_active_artifact", AsyncMock(return_value=tles))
+    path = tmp_path / "satellites.json"
+    monkeypatch.setattr("sys.argv", ["export", str(path)])
+
+    await main()
+
+    rows = json.loads(path.read_text())["satellites"]
+    assert [row | {"epoch": None} for row in rows] == [
+        row | {"epoch": None} for row in sample_tle_list
+    ]
+
+
+async def test_export_rejects_an_empty_catalog(tmp_path):
+    client = AsyncMock()
+    client.fetch_active_artifact.return_value = []
+    path = tmp_path / "satellites.json"
+
+    with pytest.raises(TLEFetchError):
+        await export(client, path)
+
+    assert not path.exists()

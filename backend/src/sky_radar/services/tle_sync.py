@@ -11,6 +11,22 @@ from sky_radar.services.celestrak import CelesTrakClient
 CHECK_INTERVAL_SECONDS = 3600
 
 
+def to_satellites(tles: list[tuple[str, str, str]]) -> list[SatelliteUpsertData]:
+    """Builds one satellite per catalog number, from the last TLE that has the number."""
+    now = datetime.now(tz=UTC).replace(tzinfo=None)
+    satellites = {
+        int(line1[2:7]): SatelliteUpsertData(
+            norad_cat_id=int(line1[2:7]),
+            name=name,
+            tle_line1=line1,
+            tle_line2=line2,
+            epoch=now,
+        )
+        for name, line1, line2 in tles
+    }
+    return list(satellites.values())
+
+
 class TLESyncService:
     def __init__(
         self, client: CelesTrakClient, repository: SatelliteRepository, max_age_hours: int
@@ -36,17 +52,7 @@ class TLESyncService:
             return 0
 
         tles = await self.client.fetch_active_artifact()
-        now = datetime.now(tz=UTC).replace(tzinfo=None)
-        satellites = {
-            int(line1[2:7]): SatelliteUpsertData(
-                norad_cat_id=int(line1[2:7]),
-                name=name,
-                tle_line1=line1,
-                tle_line2=line2,
-                epoch=now,
-            )
-            for name, line1, line2 in tles
-        }
-        await self.repository.bulk_upsert(session, list(satellites.values()))
+        satellites = to_satellites(tles)
+        await self.repository.bulk_upsert(session, satellites)
         logger.info(f"Synced {len(satellites)} satellites")
         return len(satellites)
