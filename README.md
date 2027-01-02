@@ -2,6 +2,8 @@
 
 A globe that shows more than 15,000 active satellites, with the ones over your head as its hair. Pick a place, comb the hair by what the satellites do, speed up time, or stand on the ground and look up.
 
+**[Open the live demo](https://npinkam.github.io/whats-on-my-head/)**
+
 Orbit data comes from [CelesTrak](https://celestrak.org). The browser calculates every position with [satellite.js](https://github.com/shashwatak/satellite-js) and draws them with [three.js](https://threejs.org).
 
 ## Tech Stack
@@ -40,6 +42,12 @@ Browser
     ├── Web Worker: SGP4 for the full catalog each second
     └── three.js: globe, hair, and the view from the ground
 ```
+
+### Live demo
+
+The demo is the same page on GitHub Pages. It has no API or database. Once a day, [a workflow](./.github/workflows/deploy-demo.yml) downloads the catalog with the backend's CelesTrak client and publishes it as a file next to the page.
+
+To run the full stack with FastAPI and PostgreSQL, run `make full-stack` and open `http://localhost:3000`.
 
 ## Project Structure
 

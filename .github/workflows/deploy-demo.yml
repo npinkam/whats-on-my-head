@@ -1,0 +1,55 @@
+name: Deploy demo
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v6
+        id: pages
+      - uses: pnpm/action-setup@v4
+        with:
+          version: "latest"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the page
+        working-directory: frontend
+        env:
+          NUXT_APP_BASE_URL: ${{ steps.pages.outputs.base_path }}/
+          NUXT_PUBLIC_CATALOG_URL: ${{ steps.pages.outputs.base_path }}/satellites.json
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm generate
+      - name: Add the catalog
+        working-directory: backend
+        run: uv run python -m sky_radar.export ../frontend/.output/public/satellites.json
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: frontend/.output/public
+      - uses: actions/deploy-pages@v5
+        id: deployment
