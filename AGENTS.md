@@ -47,7 +47,7 @@ pnpm generate                    # Static build that the Docker image serves
 - **Coordinates**: Positions are Earth-fixed kilometres. The scene uses globe radii, with `(x, y, z)` stored as `(x, z, -y)`. `toScene` in `SkyScene.ts` converts them.
 - **Overhead**: A satellite counts as "above" a place at 30 degrees of elevation or higher. `utils/survey.ts` applies this rule.
 - **Sync**: `TLESyncService.run` checks each hour and downloads the catalog when the stored data is older than `TLE_SYNC_INTERVAL_HOURS`. Nothing guards against two backend processes that download at the same time, so run one process.
-- **Demo**: `deploy-demo.yml` publishes the page to GitHub Pages with the catalog as a file. It runs once a day and on each push to `main`, and it uses no database. `NUXT_PUBLIC_CATALOG_URL` sets the address that the page loads the catalog from, and the default is the backend's API.
+- **Demo**: `deploy-demo.yml` publishes the page to GitHub Pages with the catalog as a file. It runs once a day and on each push to `main`, and it uses no database. `NUXT_PUBLIC_CATALOG_URL` sets the address that the page loads the catalog from, and the default is the backend's API. `GOATCOUNTER_URL` adds the visitor counter at build time, and only this workflow sets it.
 - **DB**: SQLAlchemy 2.0 async models in `models.py`. Migrations via Alembic in `migrations/`.
 
 ### Backend package structure

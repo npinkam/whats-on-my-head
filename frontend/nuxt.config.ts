@@ -18,6 +18,9 @@ export default defineNuxtConfig({
       title: 'What\'s on my head',
       htmlAttrs: { lang: 'en' },
       meta: [{ name: 'description', content: 'See every satellite above you right now.' }],
+      script: process.env.GOATCOUNTER_URL
+        ? [{ 'src': 'https://gc.zgo.at/count.js', 'async': true, 'data-goatcounter': process.env.GOATCOUNTER_URL }]
+        : [],
     },
   },
 

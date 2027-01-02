@@ -42,6 +42,7 @@ jobs:
         env:
           NUXT_APP_BASE_URL: ${{ steps.pages.outputs.base_path }}/
           NUXT_PUBLIC_CATALOG_URL: ${{ steps.pages.outputs.base_path }}/satellites.json
+          GOATCOUNTER_URL: https://npinkam.goatcounter.com/count
         run: |
           pnpm install --frozen-lockfile
           pnpm generate

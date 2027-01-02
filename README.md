@@ -49,6 +49,8 @@ Browser
 
 The demo is the same page on GitHub Pages. It has no API or database. Once a day, [a workflow](./.github/workflows/deploy-demo.yml) downloads the catalog with the backend's CelesTrak client and publishes it as a file next to the page.
 
+The demo counts visits with [GoatCounter](https://www.goatcounter.com), without cookies. The local page and the Docker stacks don't. If you publish a copy, remove `GOATCOUNTER_URL` from the workflow or set it to your own account.
+
 To run the full stack with FastAPI and PostgreSQL, run `make full-stack` and open `http://localhost:3000`.
 
 ## Project Structure
