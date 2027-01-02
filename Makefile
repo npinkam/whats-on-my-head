@@ -21,7 +21,8 @@ backend: ## Start backend dev server
 frontend: ## Start frontend dev server
 	cd frontend && pnpm dev
 
-dev: infra backend frontend ## Start full dev stack (infra + backend + frontend)
+dev: infra ## Start full dev stack (infra + backend + frontend)
+	$(MAKE) -j2 backend frontend
 
 dev-stop: ## Stop all dev services
 	docker compose -f docker/docker-compose.infra.yml down

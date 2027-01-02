@@ -8,7 +8,7 @@ A globe that shows more than 15,000 active satellites, with the ones over your h
 
 Orbit data comes from [CelesTrak](https://celestrak.org). City names come from [GeoNames](https://www.geonames.org), through the [Open-Meteo](https://open-meteo.com/en/docs/geocoding-api) search. The browser calculates every position with [satellite.js](https://github.com/shashwatak/satellite-js) and draws them with [three.js](https://threejs.org).
 
-## Tech Stack
+## Tech stack
 
 | Layer | Technology |
 |-------|-----------|
@@ -42,11 +42,11 @@ The demo counts visits with [GoatCounter](https://www.goatcounter.com), without 
 
 To run the full stack with FastAPI and PostgreSQL, run `make full-stack` and open `http://localhost:3000`.
 
-## Project Structure
+## Project structure
 
 See [AGENTS.md](./AGENTS.md#architecture) for the layout of the backend and the frontend.
 
-## Quick Start
+## Quick start
 
 ### Prerequisites
 
@@ -78,7 +78,7 @@ make frontend         # starts on http://localhost:3000
 
 Open `http://localhost:3000` and pick a place. On the first start, the page waits until the backend has the catalog.
 
-## Makefile Commands
+## Makefile commands
 
 ```bash
 # Infrastructure
@@ -88,8 +88,8 @@ make infra-down               # Stop infrastructure
 # Development
 make backend                  # Start backend dev server (:8000)
 make frontend                 # Start frontend dev server (:3000)
-make dev                      # Start dev stack: infra + backend + frontend
-make dev-stop                 # Stop all dev services
+make dev                      # Start infra, backend, and frontend in one terminal
+make dev-stop                 # Stop infra. Ctrl+C stops the backend and the frontend
 
 # Testing
 make test                     # Run all tests (backend + frontend)
@@ -118,10 +118,10 @@ make full-stack               # Start full stack via Docker (--build)
 make full-stack-down          # Stop full stack
 
 # Utility
-make clean                    # Clean build artifacts and caches
+make clean                    # Delete caches, build output, and node_modules
 ```
 
-### Docker Stacks
+### Docker stacks
 
 ```bash
 # Infrastructure only (recommended for local dev)
@@ -131,7 +131,7 @@ docker compose -f docker/docker-compose.infra.yml up -d
 docker compose -f docker/docker-compose.full.yml up -d --build
 
 # Individual services
-docker compose -f docker/docker-compose.backend.yml up -d
+docker compose -f docker/docker-compose.infra.yml -f docker/docker-compose.backend.yml up -d   # includes Postgres
 docker compose -f docker/docker-compose.frontend.yml up -d
 ```
 
@@ -161,7 +161,7 @@ make typecheck
 make test
 ```
 
-### Environment Variables
+### Environment variables
 
 The backend reads `backend/.env`. Copy `.env.example` there and change the values that you need:
 

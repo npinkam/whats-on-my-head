@@ -106,7 +106,7 @@ frontend/
 Docker stacks in `docker/`:
 
 - `docker-compose.infra.yml`: Postgres (recommended for local dev)
-- `docker-compose.backend.yml`: Backend service
+- `docker-compose.backend.yml`: Backend service. Pass it together with the infra file, which defines Postgres.
 - `docker-compose.frontend.yml`: Frontend service
 - `docker-compose.full.yml`: All services
 
