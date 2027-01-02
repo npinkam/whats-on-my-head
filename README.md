@@ -4,6 +4,8 @@ A globe that shows more than 15,000 active satellites, with the ones over your h
 
 **[Open the live demo](https://npinkam.github.io/whats-on-my-head/)**
 
+[![Earth with a face, and the 250 satellites over Tokyo drawn as its yellow hair](./.github/globe.png)](https://npinkam.github.io/whats-on-my-head/)
+
 Orbit data comes from [CelesTrak](https://celestrak.org). The browser calculates every position with [satellite.js](https://github.com/shashwatak/satellite-js) and draws them with [three.js](https://threejs.org).
 
 ## Tech Stack
