@@ -78,7 +78,7 @@ frontend/
 ├── components/          # SkyCanvas (hosts the scene), LoadingScreen, SearchBox, TimeControl
 ├── composables/         # useCatalog (load and worker), useSkyClock (time travel)
 ├── scene/               # SkyScene (three.js), shaders, skyline
-├── utils/               # orbit (math), catalog (names and groups), survey, places, skyColor
+├── utils/               # orbit (math), catalog (names and groups), survey, places, cities, skyColor
 ├── workers/             # propagate (SGP4 for the full catalog)
 ├── assets/              # main.css, and land.png (land mask for the globe and the skyline)
 └── tests/               # Vitest
@@ -100,7 +100,7 @@ frontend/
 - Required service: PostgreSQL. `make infra` starts it.
 - The frontend needs pnpm 10 or later.
 - The first backend start downloads the CelesTrak catalog. The page says that it's waiting for orbits until the catalog is in the database.
-- City search calls the Open-Meteo geocoding API from the browser. The rest of the page needs only the backend.
+- City search calls the Open-Meteo geocoding API from the browser. Big cities in `utils/cities.ts` show before it answers. The rest of the page needs only the backend.
 - If the integration tests fail with `container did not become running`, set `TESTCONTAINERS_RYUK_DISABLED=true`.
 
 Docker stacks in `docker/`:

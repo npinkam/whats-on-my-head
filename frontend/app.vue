@@ -33,7 +33,7 @@
         <h1 class="title">What's on your head right now?</h1>
         <p class="lead">{{ satellites.length.toLocaleString('en') }} satellites are up there. Pick a place, or click the globe.</p>
         <div class="mt-6 max-w-md short:!mt-2">
-          <SearchBox label="City" :find="findPlaces" nothing="No city has that name. Check the spelling, or click the globe." broken="City search isn't answering. Click the globe to drop a pin." @choose="goTo" />
+          <SearchBox label="City" :instant="findBigCities" :find="findPlaces" nothing="No city has that name. Check the spelling, or click the globe." broken="City search isn't answering. Click the globe to drop a pin." @choose="goTo" />
           <div class="mt-1 flex flex-wrap items-center gap-x-6 gap-y-2">
             <button class="btn" @click="locate">Use my location</button>
             <button class="link" @click="goTo(surprisePlace())">Surprise me</button>
@@ -82,7 +82,7 @@ import type SkyCanvas from '~/components/SkyCanvas.vue'
 import type { View } from '~/scene/SkyScene'
 import { findSatellites, GROUPS, type Group } from '~/utils/catalog'
 import { compass, createObserver, EARTH_RADIUS_KM, lookAt, nextPass, PASS_DEG, periodMinutes, setTime, speedKmH, type Observer } from '~/utils/orbit'
-import { findPlaces, surprisePlace, type Place } from '~/utils/places'
+import { findBigCities, findPlaces, surprisePlace, type Place } from '~/utils/places'
 import { hairstyle, highlights, surveySky, type Batch, type Survey } from '~/utils/survey'
 
 /** Age, in days, above which the page warns that positions can be off. */

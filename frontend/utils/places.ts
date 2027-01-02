@@ -1,3 +1,5 @@
+import { CITIES } from './cities'
+
 export interface Place {
   key: string
   title: string
@@ -13,6 +15,17 @@ interface GeocodingResult {
   longitude: number
   admin1?: string
   country?: string
+}
+
+/** Lower-case letters without accents, so that "sao" matches "São". */
+const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+/** Finds the big cities whose name starts with `query`, without a request. */
+export function findBigCities(query: string): Place[] {
+  return CITIES
+    .filter(([, title]) => plain(title).startsWith(plain(query)))
+    .slice(0, 3)
+    .map(([id, title, detail, latitude, longitude]) => ({ key: String(id), title, detail, latitude, longitude }))
 }
 
 /** Searches cities by name with the Open-Meteo geocoding service. */

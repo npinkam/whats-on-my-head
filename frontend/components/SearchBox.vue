@@ -47,10 +47,13 @@ const props = defineProps<{
   find: (query: string) => Promise<T[]> | T[]
   nothing: string
   broken: string
+  /** Results to show while `find` is running. */
+  instant?: (query: string) => T[]
   opensUp?: boolean
 }>()
 const emit = defineEmits<{ choose: [option: T] }>()
 
+const MAX_OPTIONS = 6
 const id = useId()
 const query = ref('')
 const options = shallowRef<T[]>([])
@@ -64,14 +67,18 @@ watch(query, (value) => {
   const request = ++latest
   message.value = ''
   options.value = []
-  if (value.trim().length < 2) return
+  active.value = 0
+  const name = value.trim()
+  if (name.length < 2) return
+  const first = props.instant?.(name) ?? []
+  options.value = first
+  message.value = 'Searching…'
   timer = setTimeout(async () => {
     try {
-      const found = await props.find(value.trim())
+      const found = await props.find(name)
       if (request !== latest) return
-      options.value = found
-      active.value = 0
-      message.value = found.length ? '' : props.nothing
+      options.value = [...first, ...found.filter(f => !first.some(o => o.key === f.key))].slice(0, MAX_OPTIONS)
+      message.value = options.value.length ? '' : props.nothing
     }
     catch {
       if (request !== latest) return
