@@ -20,7 +20,7 @@ Orbit data comes from [CelesTrak](https://celestrak.org). City names come from [
 ## Architecture
 
 ```text
-CelesTrak (every 12 hours)
+CelesTrak (once a day)
     │
     ▼
 FastAPI sync loop
@@ -52,6 +52,7 @@ See [AGENTS.md](./AGENTS.md#architecture) for the layout of the backend and the 
 
 - Python 3.12+
 - Node.js 20+
+- pnpm 10+
 - Docker, which runs Postgres
 - `uv` (package manager: `curl -LsSf https://astral.sh/uv/install.sh | sh`)
 
@@ -142,18 +143,22 @@ docker compose -f docker/docker-compose.frontend.yml up -d
 | `GET /ready` | Readiness check |
 | `GET /api/satellites` | Name, catalog number, and orbit data of every satellite. |
 
-## TLE Sync
+## Orbit data sync
 
-The **full active catalog** (~15,000 satellites) is fetched from CelesTrak as a single bulk query on a 12-hour cycle. The raw response is saved to a local artifact file for fallback if CelesTrak is unreachable.
+The backend downloads the full active catalog, more than 15,000 satellites, from CelesTrak in one request once a day. It checks the age of the stored data each hour, so a restart doesn't cause another download. If CelesTrak doesn't answer, the backend uses the last file that it downloaded.
 
 ## Development
 
 See [AGENTS.md](./AGENTS.md) for detailed commands, conventions, and verification steps.
 
-### Verification Order
+### Verification order
 
-```
-ruff check . → ruff format --check . → ty check src/ → pytest
+Run these checks before you commit. They cover the backend and the frontend.
+
+```bash
+make lint
+make typecheck
+make test
 ```
 
 ### Environment Variables
@@ -165,5 +170,5 @@ The backend reads `backend/.env`. Copy `.env.example` there and change the value
 | `DATABASE_URL` | `postgresql+asyncpg://postgres:postgres@localhost:5432/sky_radar` | Postgres DSN |
 | `CORS_ORIGINS` | `["http://localhost:3000"]` | Allowed CORS origins |
 | `LOG_LEVEL` | `INFO` | Log level |
-| `TLE_SYNC_INTERVAL_HOURS` | `12` | Age at which the backend downloads the catalog again. It checks once an hour. |
+| `TLE_SYNC_INTERVAL_HOURS` | `24` | Age, in hours, at which the backend downloads the catalog again |
 | `CELES_TRAK_BASE_URL` | `https://celestrak.org` | CelesTrak API base URL |

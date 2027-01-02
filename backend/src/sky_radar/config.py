@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:3000"]
     log_level: str = "INFO"
     log_format: str = "text"
-    tle_sync_interval_hours: int = 12
+    tle_sync_interval_hours: int = 24
     celes_trak_base_url: str = "https://celestrak.org"
 
 
