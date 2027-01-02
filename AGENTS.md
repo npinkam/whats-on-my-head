@@ -74,7 +74,8 @@ backend/src/sky_radar/
 ```text
 frontend/
 ├── app.vue              # The page: text, controls, and state
-├── components/          # SkyCanvas (hosts the scene), SearchBox, TimeControl
+├── app/                 # spa-loading-template.html: the loading screen, shown before and after the app starts
+├── components/          # SkyCanvas (hosts the scene), LoadingScreen, SearchBox, TimeControl
 ├── composables/         # useCatalog (load and worker), useSkyClock (time travel)
 ├── scene/               # SkyScene (three.js), shaders, skyline
 ├── utils/               # orbit (math), catalog (names and groups), survey, places, skyColor
@@ -91,6 +92,7 @@ frontend/
 - Ruff for both linting and formatting. No Black or isort.
 - Loguru for logging. No stdlib `logging`.
 - `SkyScene` owns everything drawn on the canvas, the satellite labels, and the position of Earth's face. Vue owns the text and the controls.
+- The page is as tall as the window, and it scrolls when the text and the controls don't fit. The lists on the left show only the rows that fit.
 - `utils/` has no three.js and no DOM code, so Vitest can test it directly.
 
 ## Environment

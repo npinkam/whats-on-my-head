@@ -29,7 +29,7 @@ export interface Satellite {
 export const GROUPS: { id: Group, label: string, adjective: string }[] = [
   { id: 'internet', label: 'Internet and phone', adjective: 'internet and phone ' },
   { id: 'navigation', label: 'Navigation', adjective: 'navigation ' },
-  { id: 'earth', label: 'Watching Earth', adjective: 'Earth-watching ' },
+  { id: 'earth', label: 'Watching Earth', adjective: 'Earth-\u2060watching ' },
   { id: 'crewed', label: 'Crewed', adjective: 'crewed ' },
 ]
 

@@ -22,7 +22,7 @@
       :id="`${id}-options`"
       role="listbox"
       class="absolute inset-x-0 z-20 overflow-hidden rounded-2xl bg-white py-1.5 text-ink"
-      :class="opensUp ? 'bottom-full mb-2' : 'top-full -mt-5'"
+      :class="opensUp ? 'bottom-full mb-2 max-h-[50dvh] overflow-y-auto' : 'top-full -mt-5'"
     >
       <li
         v-for="(option, i) in options"

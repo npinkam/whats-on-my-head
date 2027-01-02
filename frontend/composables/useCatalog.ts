@@ -6,6 +6,7 @@ import type { PropagateRequest } from '~/workers/propagate'
 export type CatalogStatus = 'loading' | 'waiting' | 'failed' | 'ready'
 
 const RETRY_MS = 5000
+const ROW_KEY = '"tle_line1"'
 
 /** Loads the catalog and passes the position of each satellite to `onBatch`. */
 export function useCatalog(onBatch: (batch: Batch) => void) {
@@ -13,6 +14,7 @@ export function useCatalog(onBatch: (batch: Batch) => void) {
   const status = ref<CatalogStatus>('loading')
   const satellites = shallowRef<Satellite[]>([])
   const ageDays = ref(0)
+  const received = ref(0)
   let worker: Worker | null = null
   let busy = false
   let queued: number | null = null
@@ -31,13 +33,31 @@ export function useCatalog(onBatch: (batch: Batch) => void) {
     send({ time })
   }
 
+  /** Reads the body of `response` and counts its satellites in `received` while they arrive. */
+  async function read(response: Response) {
+    const reader = response.body!.getReader()
+    const decoder = new TextDecoder()
+    let text = ''
+    let searched = 0
+    received.value = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) return text
+      text += decoder.decode(value, { stream: true })
+      for (let at = text.indexOf(ROW_KEY, searched); at >= 0; at = text.indexOf(ROW_KEY, searched)) {
+        received.value++
+        searched = at + ROW_KEY.length
+      }
+    }
+  }
+
   async function load() {
     clearTimeout(retry)
     status.value = 'loading'
     try {
       const response = await fetch(catalogUrl)
       if (!response.ok) throw new Error(`The server answered ${response.status}`)
-      const rows: CatalogRow[] = (await response.json()).satellites
+      const rows: CatalogRow[] = JSON.parse(await read(response)).satellites
       if (rows.length === 0) {
         status.value = 'waiting'
         retry = setTimeout(load, RETRY_MS)
@@ -73,5 +93,5 @@ export function useCatalog(onBatch: (batch: Batch) => void) {
     worker?.terminate()
   })
 
-  return { status, satellites, ageDays, load, propagateAt }
+  return { status, satellites, ageDays, received, load, propagateAt }
 }

@@ -1,35 +1,38 @@
 <template>
-  <div class="relative h-dvh overflow-hidden">
-    <SkyCanvas ref="canvas" :view="view" :quip="quip" :texts="texts" :now="clock.now" @pin="dropPin" @pick="select" @failed="sceneFailed = true" />
+  <div class="h-dvh overflow-y-auto overflow-x-hidden">
+    <SkyCanvas ref="canvas" :view="view" :quip="quip" :texts="texts" :now="clock.now" @pin="dropPin" @pick="select" @ready="sceneReady = true" @failed="sceneFailed = true" />
+    <Transition leave-active-class="transition-opacity duration-500" leave-to-class="opacity-0">
+      <LoadingScreen v-if="loading" :text="loadingText" />
+    </Transition>
 
-    <main ref="page" class="pointer-events-none relative flex h-full flex-col p-5 sm:p-8 lg:p-12 [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_form]:pointer-events-auto [&_input]:pointer-events-auto [&_label]:pointer-events-auto">
-      <p class="text-xl font-semibold">What's on my head</p>
+    <main ref="page" :inert="loading" class="pointer-events-none relative -mt-[100dvh] flex min-h-dvh flex-col p-5 sm:p-8 lg:p-12 short:!p-4 [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_form]:pointer-events-auto [&_input]:pointer-events-auto [&_label]:pointer-events-auto">
+      <p class="text-xl font-semibold short:hidden">What's on my head</p>
 
-      <section v-if="problem" class="mt-6 max-w-lg lg:mt-8" role="alert">
+      <section v-if="problem" class="mt-6 max-w-lg lg:mt-8 short:!mt-1" role="alert">
         <h1 class="title">{{ problem.title }}</h1>
         <p class="lead">{{ problem.text }}</p>
         <button v-if="problem.retry" class="btn mt-6" @click="catalog.load">Try again</button>
       </section>
 
-      <section v-else-if="selected" class="mt-4 max-w-md lg:mt-8">
+      <section v-else-if="selected" class="mt-4 flex max-w-md flex-1 flex-col lg:mt-8 short:!mt-1">
         <h1 class="title">{{ selected.title }}</h1>
         <p class="lead">{{ selected.purpose }}. {{ whereabouts }}</p>
-        <dl class="mt-5 max-w-sm text-[17px] max-sm:hidden">
-          <div v-for="[term, value] in facts" :key="term" class="flex justify-between border-t border-white/30 py-2.5">
+        <dl class="facts mt-5 max-w-sm text-[17px] max-sm:hidden short:hidden">
+          <div v-for="[term, value] in facts" :key="term" class="flex h-[2.95rem] items-center justify-between border-t border-white/30">
             <dt>{{ term }}</dt>
             <dd class="font-semibold tabular-nums">{{ value }}</dd>
           </div>
         </dl>
-        <div class="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2">
+        <div class="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 short:!mt-2">
           <button v-if="place" class="btn" @click="toggleView">{{ view === 'globe' ? 'Look up' : 'Back to the globe' }}</button>
           <button class="link" @click="select(null)">Show all satellites</button>
         </div>
       </section>
 
-      <section v-else-if="!place" class="mt-6 max-w-lg lg:mt-8">
+      <section v-else-if="!place" class="mt-6 max-w-lg lg:mt-8 short:!mt-1">
         <h1 class="title">What's on your head right now?</h1>
-        <p class="lead">{{ intro }}</p>
-        <div class="mt-6 max-w-md">
+        <p class="lead">{{ satellites.length.toLocaleString('en') }} satellites are up there. Pick a place, or click the globe.</p>
+        <div class="mt-6 max-w-md short:!mt-2">
           <SearchBox label="City" :find="findPlaces" nothing="No city has that name. Check the spelling, or click the globe." broken="City search isn't answering. Click the globe to drop a pin." @choose="goTo" />
           <div class="mt-1 flex flex-wrap items-center gap-x-6 gap-y-2">
             <button class="btn" @click="locate">Use my location</button>
@@ -39,32 +42,32 @@
         </div>
       </section>
 
-      <section v-else class="mt-4 max-w-lg lg:mt-8" :class="view === 'ground' && 'ground'">
+      <section v-else class="mt-4 flex max-w-lg flex-1 flex-col lg:mt-8 short:!mt-1" :class="view === 'ground' && 'ground'">
         <h1 class="title" aria-live="off">{{ headline }}</h1>
         <p class="lead">{{ view === 'globe' ? stationText : 'Drag to look around. Tap a satellite to meet it.' }}</p>
-        <ul v-if="view === 'globe'" class="mt-5 min-h-[14.6rem] max-w-[27rem] max-lg:hidden">
-          <li v-for="pick in picks" :key="pick.index">
+        <ul v-if="view === 'globe'" class="picks mt-5 max-w-[27rem] max-lg:hidden">
+          <li v-for="pick in picks" :key="pick.index" class="h-[3.65rem]">
             <button class="-mx-3 flex w-[calc(100%+1.5rem)] items-baseline justify-between rounded-xl px-3 py-1.5 text-left hover:bg-ink/40" @click="select(pick.index)">
               <span><b class="block text-lg font-semibold leading-tight">{{ pick.title }}</b><span class="text-[15px]">{{ pick.purpose }}</span></span>
               <span class="tabular-nums">{{ pick.distance }}</span>
             </button>
           </li>
         </ul>
-        <div class="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2">
+        <div class="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 short:!mt-2">
           <button class="btn" @click="toggleView">{{ view === 'globe' ? 'Look up' : 'Back to the globe' }}</button>
           <button v-if="view === 'globe'" class="link" @click="goTo(surprisePlace(place.title))">Surprise me</button>
           <button class="link" @click="leavePlace">Change place</button>
         </div>
       </section>
 
-      <footer v-if="place && !problem" class="mt-auto grid gap-3 lg:grid-cols-[minmax(0,34rem)_1fr] lg:items-end">
+      <footer v-if="place && !problem" class="mt-auto grid grid-cols-1 gap-3 pt-5 short:!pt-2 lg:grid-cols-[minmax(0,34rem)_1fr] lg:items-end">
         <div>
-          <div class="mb-3 flex gap-2 max-sm:overflow-x-auto max-sm:p-0.5 sm:flex-wrap" role="group" aria-label="Comb the hair by what satellites do">
+          <div class="mb-3 flex gap-2 short:!mb-2 max-sm:overflow-x-auto max-sm:p-0.5 sm:flex-wrap" role="group" aria-label="Comb the hair by what satellites do">
             <button class="chip shrink-0" :aria-pressed="group === null" @click="comb(null)">All</button>
             <button v-for="g in GROUPS" :key="g.id" class="chip shrink-0" :aria-pressed="group === g.id" @click="comb(g.id)">{{ g.label }}</button>
           </div>
           <TimeControl :minutes="minutes" :fast="clock.fast.value" :text="timeText" @minutes="setMinutes" @fast="clock.setFast" />
-          <p class="mt-2 min-h-6 text-[15px] font-semibold text-sun" role="status">{{ staleText }}</p>
+          <p v-if="staleText" class="mt-2 text-[15px] font-semibold text-sun">{{ staleText }}</p>
         </div>
         <div class="max-lg:hidden lg:ml-auto lg:w-72">
           <SearchBox label="Find a satellite" opens-up :find="findByName" nothing="No satellite has that name." broken="Search failed. Try again." @choose="o => select(o.key)" />
@@ -92,7 +95,7 @@ const canvas = ref<InstanceType<typeof SkyCanvas>>()
 const page = ref<HTMLElement>()
 const clock = useSkyClock()
 const catalog = useCatalog(onBatch)
-const { status, satellites, ageDays } = catalog
+const { status, satellites, ageDays, received } = catalog
 
 const place = ref<Place>()
 const observer = shallowRef<Observer>()
@@ -103,6 +106,7 @@ const batch = shallowRef<Batch>()
 const survey = shallowRef<Survey>({ sky: [], above: [] })
 const time = ref(Date.now())
 const minutes = ref(0)
+const sceneReady = ref(false)
 const sceneFailed = ref(false)
 const locationMessage = ref('')
 let timer: ReturnType<typeof setInterval> | undefined
@@ -117,12 +121,11 @@ const problem = computed(() => {
   if (status.value === 'failed') return { title: 'I can\'t find my satellites', text: 'The satellite server isn\'t answering, so there is nothing to show yet.', retry: true }
   return undefined
 })
-const intro = computed(() => ({
-  loading: place.value ? 'The satellites are on their way.' : 'Counting satellites. Pick a place in the meantime.',
-  waiting: 'The server is still fetching orbits. This can take a minute.',
-  failed: '',
-  ready: `${satellites.value.length.toLocaleString('en')} satellites are up there. Pick a place, or click the globe.`,
-})[status.value])
+const loading = computed(() => !problem.value && !(sceneReady.value && status.value === 'ready'))
+const loadingText = computed(() => {
+  if (status.value === 'waiting') return 'The server is still fetching orbits. This can take a minute.'
+  return received.value ? `${received.value.toLocaleString('en')} so far` : ''
+})
 
 const headline = computed(() => {
   if (!batch.value) return `Counting satellites above ${place.value?.title}`
@@ -155,7 +158,6 @@ const station = computed(() => {
   return passes.sort((a, b) => a.start.getTime() - b.start.getTime())[0]
 })
 const stationText = computed(() => {
-  if (!satellites.value.length) return intro.value
   if (!station.value) return 'No space station comes over in the next 24 hours.'
   const { satellite, start, azimuth, over } = station.value
   const name = satellite.family === 'Tiangong' ? 'Chinese space station' : 'International Space Station'
@@ -195,11 +197,11 @@ const facts = computed(() => {
 
 const timeText = computed(() => {
   const date = new Date(time.value)
-  return minutes.value < 1 ? `Now, ${clockTime(date)}` : `${date.toLocaleDateString('en-GB', { weekday: 'long' })}, ${clockTime(date)}`
+  return minutes.value < 1 ? `Now, ${clockTime(date)}` : `${date.toLocaleDateString('en-GB', { weekday: 'short' })}, ${clockTime(date)}`
 })
 const staleText = computed(() => ageDays.value > STALE_DAYS ? `These orbits are ${Math.round(ageDays.value)} days old, so positions can be off.` : '')
 
-const texts = () => [...page.value!.querySelectorAll('section, footer > div')]
+const texts = () => [...page.value!.querySelectorAll('section > *, footer > div')]
 
 const findByName = (query: string) => findSatellites(satellites.value, query).map(s => ({ key: satellites.value.indexOf(s), title: s.title, detail: s.purpose }))
 
@@ -284,7 +286,8 @@ onUnmounted(() => clearInterval(timer))
 <style scoped>
 .title {
   text-wrap: balance;
-  font-size: clamp(2.1rem, 4.6vw, 4.4rem);
+  overflow-wrap: anywhere;
+  font-size: min(clamp(2.1rem, 4.6vw, 4.4rem), max(1.6rem, 7.5dvh));
   font-weight: 600;
   line-height: 1;
   letter-spacing: -0.025em;
@@ -299,6 +302,43 @@ onUnmounted(() => clearInterval(timer))
 }
 
 .ground .title {
-  font-size: clamp(1.8rem, 3vw, 2.8rem);
+  font-size: min(clamp(1.8rem, 3vw, 2.8rem), max(1.6rem, 7.5dvh));
+}
+
+/* Lists that take the free height and show only the rows that fit. */
+.picks,
+.facts {
+  flex: 1 1 0;
+  container-type: size;
+}
+
+.picks {
+  max-height: 14.6rem;
+}
+
+.facts {
+  max-height: 11.8rem;
+}
+
+@container (max-height: 14.5rem) { .picks > :nth-child(4) { display: none; } }
+@container (max-height: 10.9rem) { .picks > :nth-child(3) { display: none; } }
+@container (max-height: 7.2rem) { .picks > :nth-child(2) { display: none; } }
+@container (max-height: 3.6rem) { .picks > :nth-child(1) { display: none; } }
+
+@container (max-height: 11.7rem) { .facts > :nth-child(4) { display: none; } }
+@container (max-height: 8.8rem) { .facts > :nth-child(3) { display: none; } }
+@container (max-height: 5.8rem) { .facts > :nth-child(2) { display: none; } }
+@container (max-height: 2.9rem) { .facts > :nth-child(1) { display: none; } }
+
+@media (max-height: 500px) {
+  .title,
+  .lead {
+    pointer-events: auto;
+  }
+
+  .lead {
+    margin-top: 0.4rem;
+    min-height: 0;
+  }
 }
 </style>
